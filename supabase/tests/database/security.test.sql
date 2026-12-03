@@ -29,7 +29,8 @@ select set_eq(
         'open_dispute', 'respond_dispute', 'withdraw_dispute', 'admin_resolve_dispute', 'set_consent',
         'public_profile', 'offer_counts', 'change_display_name', 'log_events',
         'delete_account', 'media_purge_due', 'media_purge_finish', 'listing_preview',
-        'counter_trade', 'propose_coin_flip', 'call_coin_flip', 'cancel_coin_flip'],
+        'counter_trade', 'propose_coin_flip', 'call_coin_flip', 'cancel_coin_flip',
+        'create_auction', 'place_bid', 'offer_to_runner_up'],
   'security definer functions in public match the allowlist'
 );
 

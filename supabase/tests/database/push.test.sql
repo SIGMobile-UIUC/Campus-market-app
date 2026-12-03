@@ -3,7 +3,7 @@
 -- and lock-screen previews, and the receipts job.
 begin;
 \ir _helpers.psql
-select plan(25);
+select plan(26);
 select tests.build_matrix();
 
 -- The Expo messages queued since the last mark.
@@ -52,8 +52,9 @@ select tests.login_as(tests.user_id('alpha2'));
 select public.send_message(tests.id('chat'), 'text', 'Is this still available?', null, gen_random_uuid());
 reset role;
 select is(tests.pushed(), jsonb_build_array(jsonb_build_object('to', 'ExponentPushToken[a1]', 'title', 'alpha2',
-  'body', 'Is this still available?', 'data', jsonb_build_object('type', 'chat', 'chat_id', tests.id('chat')))),
-  'a message is pushed to the other side, from the sender, with its text');
+  'body', 'Is this still available?', 'data', jsonb_build_object('type', 'chat', 'chat_id', tests.id('chat')),
+  'tag', tests.id('chat'), 'collapseId', tests.id('chat'))),
+  'a message is pushed to the other side, from the sender, with its text, replacing the chat''s last push');
 select is((select count(*)::int from public.notifications where user_id = tests.user_id('alpha1')), 0,
   'chat messages stay out of the notification log');
 
@@ -63,7 +64,8 @@ select tests.mark();
 select tests.login_as(tests.user_id('alpha2'));
 select public.send_message(tests.id('chat'), 'text', 'My number is 555-0100', null, gen_random_uuid());
 reset role;
-select is(tests.pushed() -> 0 ->> 'body', 'New message', 'with lock-screen previews off the text stays out of the push');
+select is(tests.pushed() -> 0 ->> 'body', '2 new messages', 'with lock-screen previews off the text stays out of the push');
+select is(tests.pushed() -> 0 ->> 'title', 'alpha2 (2)', 'the title counts the messages not read yet');
 
 update public.chat_reads set muted = true where chat_id = tests.id('chat') and user_id = tests.user_id('alpha1');
 select tests.mark();

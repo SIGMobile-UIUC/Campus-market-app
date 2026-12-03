@@ -32,6 +32,16 @@ export function formatAgo(iso: string, now: Date = new Date()): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// Time until an auction ends: "2d 3h", "4h 12m", "9m", then "0:15" in the last minute; "Ended" after.
+export function formatTimeLeft(ms: number): string {
+  if (ms <= 0) return "Ended";
+  const s = Math.ceil(ms / 1000);
+  if (s < 60) return `0:${String(s).padStart(2, "0")}`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  return `${Math.floor(s / 86_400)}d ${Math.floor((s % 86_400) / 3600)}h`;
+}
+
 // "Nov 1, 2026", for end and expiry dates.
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

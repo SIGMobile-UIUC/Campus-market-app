@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAccount } from "@/features/account/account";
+import { AuctionPanel, BidSheet, useAuction } from "@/features/auctions/auction";
 import { openChat } from "@/features/chat/api";
 import { Avatar, type Loadout } from "@/features/avatar/Avatar";
 import { QrSheet, reopenAfterSignIn, shareLink } from "@/features/listings/share";
@@ -182,6 +183,14 @@ export default function ListingPage() {
   const { colors } = useTheme();
   const signedIn = !!session;
   const loaded = listing && listing !== "failed" ? listing : null;
+  const [bidding, setBidding] = useState(false);
+  const {
+    auction,
+    left,
+    reload: reloadAuction,
+    setAuction,
+  } = useAuction(loaded && !loaded.preview && loaded.kind === "item" ? loaded.id : undefined);
+  const auctionOpen = auction?.status === "live" && (left === null || left > 0);
 
   // view_item when the page opens and item_engagement with the time spent when it closes (4.17.5).
   useEffect(() => {
@@ -319,7 +328,37 @@ export default function ListingPage() {
           ) : (
             <Seller listing={listing} />
           )}
-          <Summary listing={listing} />
+          {/* An auction's price is its current bid, which moves while the page is open. */}
+          <Summary
+            listing={
+              auction
+                ? { ...listing, items: [{ ...listing.items[0], price_cents: auction.current_cents }] }
+                : listing
+            }
+          />
+          {auction ? (
+            <AuctionPanel auction={auction} left={left} myId={session?.user.id} mine={mine} />
+          ) : null}
+          {mine && auction?.winner_id && auction.claim_checked ? (
+            <Button
+              variant="secondary"
+              label="Offer it to the next bidder"
+              onPress={() =>
+                void supabase.rpc("offer_to_runner_up", { p_listing_id: listing.id }).then(({ error }) => {
+                  if (error) {
+                    Alert.alert(
+                      "Couldn't offer it",
+                      errorMessage(error, {
+                        NOT_FOUND: "Nobody else bid on this auction.",
+                        INVALID_STATE: "The item is already in a trade.",
+                      }),
+                    );
+                  }
+                  void reloadAuction();
+                })
+              }
+            />
+          ) : null}
           {listing.kind === "bundle" ? (
             <SaleItems
               listing={listing}
@@ -392,24 +431,28 @@ export default function ListingPage() {
               <SaveIcon saved={saved} />
             </Pressable>
             <View className="flex-1">
-              <Button
-                label={
-                  listing.kind === "wanted"
-                    ? "I have this"
-                    : picked.length
-                      ? `Ask about ${picked.length} ${picked.length === 1 ? "item" : "items"}`
-                      : "Chat with seller"
-                }
-                disabled={opening}
-                onPress={() => {
-                  if (listing.kind === "wanted") {
-                    router.push({ pathname: "/offer/[listingId]", params: { listingId: listing.id } });
-                    return;
+              {auctionOpen ? (
+                <Button label="Place bid" onPress={() => setBidding(true)} />
+              ) : (
+                <Button
+                  label={
+                    listing.kind === "wanted"
+                      ? "I have this"
+                      : picked.length
+                        ? `Ask about ${picked.length} ${picked.length === 1 ? "item" : "items"}`
+                        : "Chat with seller"
                   }
-                  setOpening(true);
-                  void openChat(listing.id, picked).finally(() => setOpening(false));
-                }}
-              />
+                  disabled={opening}
+                  onPress={() => {
+                    if (listing.kind === "wanted") {
+                      router.push({ pathname: "/offer/[listingId]", params: { listingId: listing.id } });
+                      return;
+                    }
+                    setOpening(true);
+                    void openChat(listing.id, picked).finally(() => setOpening(false));
+                  }}
+                />
+              )}
             </View>
           </>
         )}
@@ -443,6 +486,12 @@ export default function ListingPage() {
             },
           },
         ]}
+      />
+      <BidSheet
+        auction={bidding ? auction : null}
+        myId={session?.user.id}
+        onClose={() => setBidding(false)}
+        onBid={setAuction}
       />
       <QrSheet listing={qr ? listing : null} subtitle={priceLabel(listing)} onClose={() => setQr(false)} />
     </View>

@@ -25,7 +25,19 @@ async function fetchPage(query: ListingQuery, cursor: unknown): Promise<Page> {
     p_limit: query.limit ?? 20,
   });
   if (error) throw error;
-  return data as Page;
+  const page = data as Page;
+  // Live auctions on the page, so their cards show the bid and the time left.
+  const ids = page.rows.filter((row) => row.kind === "item").map((row) => row.id);
+  if (ids.length) {
+    const { data: auctions } = await supabase
+      .from("auctions")
+      .select("listing_id, ends_at")
+      .eq("status", "live")
+      .in("listing_id", ids);
+    const endsAt = new Map((auctions ?? []).map((a) => [a.listing_id as string, a.ends_at as string]));
+    page.rows = page.rows.map((row) => ({ ...row, auction_ends_at: endsAt.get(row.id) ?? null }));
+  }
+  return page;
 }
 
 type State = { key: string; rows: FeedRow[]; cursor: unknown; error: boolean };

@@ -62,12 +62,15 @@ export function openNotification(response: Notifications.NotificationResponse) {
     type?: string;
     chat_id?: string;
     trade_id?: string;
+    listing_id?: string;
   };
   track("push_open", { type: data.type ?? null });
   if (data.type === "chat" && data.chat_id) {
     router.push({ pathname: "/chat/[id]", params: { id: data.chat_id } });
   } else if (data.type === "dispute" && data.trade_id) {
     router.push({ pathname: "/dispute/[tradeId]", params: { tradeId: data.trade_id } });
+  } else if (data.type === "listing" && data.listing_id) {
+    router.push({ pathname: "/listing/[id]", params: { id: data.listing_id } });
   } else if (data.type === "trade" && data.trade_id) {
     router.push({ pathname: "/trade/[id]", params: { id: data.trade_id } });
   }

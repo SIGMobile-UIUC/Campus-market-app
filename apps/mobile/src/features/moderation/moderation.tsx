@@ -101,6 +101,7 @@ const PENALTY_REASONS: Record<string, string> = {
   harassment: "Harassment or abuse",
   late_cancel: "Late cancellation",
   bad_faith: "Claim made in bad faith",
+  auction_backout: "Backed out of a won auction",
 };
 
 // The caller's penalties that still count (REP-3), soonest to expire first.

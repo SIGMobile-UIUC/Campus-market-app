@@ -101,6 +101,7 @@ Campus Market is an iOS and Android marketplace: a private market per school beh
     - [6.11 Edge Functions](#611-edge-functions)
 - [Part 7: After the MVP](#part-7-after-the-mvp)
     - [7.1 Escrow and shipping](#71-escrow-and-shipping)
+    - [7.2 AI connections (design)](#72-ai-connections-design)
 - [Appendix A: Decision log](#appendix-a-decision-log)
 - [Appendix B: Traceability](#appendix-b-traceability)
 
@@ -234,6 +235,7 @@ A listing contains one or more **items**, the units that are sold. See the [Glos
 | LST-13 | ISBN scan | P2 | Scanning a textbook barcode fills title, edition and author. |
 | LST-14 | Price hint | P2 | Shows the campus median sold price for similar items while setting a price. |
 | LST-15 | Area | P0 | Open-market listings show the seller's area: the campus name for students, the city of a ZIP code for general users (their default ZIP, changeable per listing). |
+| LST-16 | Auction | P1 | A single item can be sold by auction, modeled on eBay: a starting price of $1 or more, 1, 3, 5 or 7 days, an optional buy-it-now price until the first bid, and optional sudden death (the auction ends only once nobody has bid for a number of seconds the seller sets, 10 to 3,600, 15 by default). Bidders enter their maximum and the server bids for them in eBay's increments. The winner and the seller agree on a meetup in chat at the winning price within 48 hours (section 4.10.6). |
 
 #### 1.6.4 Discovery
 
@@ -1360,6 +1362,19 @@ Completion runs in one transaction, whether triggered by a user or by the job:
 - `mark_sold_elsewhere` accepts only `available` items, so it cannot override a reservation.
 - The `trades-advance` job runs every 5 minutes over `(status, next_check_at)`, locks each due trade with `for update skip locked`, and applies the transition from [Data Model](#trade). User actions use the same conditional updates, so a user confirmation and a job completion cannot both succeed.
 
+#### 4.10.6 Auctions
+
+An auction is a single-item listing with an `auctions` row (LST-16). The item's price follows the current bid, so feeds, search, sorting, price filters and the trade sheet work unchanged; cards and the listing page add the time left from `auctions`.
+
+- **Proxy bidding (eBay):** `place_bid(listing, max_cents)` stores the bidder's maximum, which only they can read. The price is the runner-up's maximum plus one increment, capped at the leader's maximum; on equal maximums the earlier bid leads. The first bid meets the starting price; later ones beat the price by one increment, and the leader may raise their own maximum. Increments follow eBay's table: 5 cents under $1, 25 cents under $5, 50 cents under $25, $1 under $100, $2.50 under $250, $5 under $500, $10 under $1,000, $25 under $2,500, $50 under $5,000, then $100.
+- **The end:** bids are refused from `ends_at` on. Without sudden death `ends_at` is fixed, as on eBay. With sudden death, a bid that changes the price or the leader moves `ends_at` to that many seconds after it, so the auction ends only once nobody has bid for that long. The `auctions-advance` job, every minute, hands ended auctions to their winner; it may run up to a minute late, but the winner is already fixed by `ends_at`.
+- **Buy it now:** before the first bid, a maximum at or above the buy-now price wins at once at that price.
+- **Winner:** the winner's chat with the seller opens (or reuses their open chat) with an `auction_won` card; both are notified. For 48 hours (`claim_until`) only the winner can trade the item, and only at the winning price; a trigger on `trades` enforces it for proposals and counter offers. No trade is possible while bidding is open.
+- **Backing out:** a winner who has not proposed a meetup and whose item is not in an accepted or completed trade when the 48 hours end gets an `auction_backout` penalty (1 point). The seller can then offer the item to the highest bidder who has not had it yet, at that bidder's maximum (eBay's second chance offer), or sell it to anyone at the winning price.
+- **No bids:** the listing becomes an ordinary listing at the starting price.
+- **Ending early:** the seller can close, delete or mark the item sold elsewhere only while nobody has bid; that cancels the auction. Account deletion and moderation end it at any time. While bidding is open the price changes only with bids.
+- **Notifications:** outbid (to the previous leader), ending in an hour (to bidders, for auctions longer than an hour), won and sold (to both sides), no bids and winner backed out (to the seller). They use the `trades` preference.
+
 ### 4.11 Disputes and evidence
 
 - **Opening:** `open_dispute` locks the trade row (`for update`), checks the window from [Policies](#27-disputes-and-evidence), moves the trade to `disputed` and sets `response_due_at`. The job also takes the trade lock, so it can never auto-complete a trade while a dispute is being opened.
@@ -1696,6 +1711,7 @@ The MVP runs four jobs.
 
 | Job | Schedule | Does |
 | --- | --- | --- |
+| auctions-advance | Every minute | End auctions whose time is up and hand them to the winner; "ending soon" reminders; close winners' 48-hour claims and record backouts (section 4.10.6) |
 | trades-advance | Every 5 minutes | Proposal expiry, meetup auto-complete and expiry; dispute response deadlines and the move to review (the automatic GPS rule from P1) |
 | rank-recompute | Every 5 minutes | Rebuild `rank_stats` for dirty users |
 | enforcement-lift | Every 15 minutes | End suspensions whose time is up |
@@ -2817,6 +2833,10 @@ PostgREST returns HTTP 400 with `{ "code": "P0001", "message": "ITEM_UNAVAILABLE
 | `CONFLICT_OF_INTEREST` | 403 | Admin is a party or has a recent relationship with a party (P1) |
 | `APPROVAL_REQUIRED` | 403 | Action needs approval by a super admin (P1) |
 | `UPDATE_REQUIRED` | 426 | App version below `min_app_version` |
+| `AUCTION_LIVE` | 409 | Bidding is open: no trades or price edits |
+| `AUCTION_HAS_BIDS` | 409 | The seller cannot end an auction that has bids |
+| `AUCTION_ENDED` | 409 | A bid after the end |
+| `BID_TOO_LOW` | 409 | The bid is under the minimum; details give `min_cents` |
 
 ### 6.3 Accounts
 
@@ -2884,6 +2904,10 @@ Each coin flip step posts a system message whose `meta` carries the whole state 
 | `cancel_trade(trade_id, reason)` | uuid, text (1 to 500 characters) | `{ trade, late_cancel_penalty }` | `NOT_PARTY`, `INVALID_STATE`, `VALIDATION_FAILED` |
 | `confirm_trade(trade_id)` | uuid | `{ trade, completed, points_awarded }` | `NOT_PARTY`, `INVALID_STATE`, `WINDOW_CLOSED` (before 30 minutes ahead of `meet_at` or after 7 days past it) |
 | `my_trades(status_group, cursor, limit)` (invoker) | `active` / `completed` / `closed`, jsonb, int | `{ rows[], next_cursor }` | |
+| `create_auction(listing, auction, request_id)` | jsonb as in `create_listing` (kind `item`); jsonb: `duration_days` (1, 3, 5, 7), `buy_now_cents`, `sudden_death_seconds` (10 to 3,600); uuid | listing with `auction` | as `create_listing`; `VALIDATION_FAILED` (starting price under $1, buy-now not above it) |
+| `place_bid(listing_id, max_cents)` | uuid, int | auction state | `NOT_FOUND`, `SELF_ACTION`, `BLOCKED`, `AUCTION_ENDED`, `BID_TOO_LOW` |
+| `offer_to_runner_up(listing_id)` | uuid | auction state with the new winner | `FORBIDDEN`, `INVALID_STATE` (claim still open or item in a trade), `NOT_FOUND` (no other bidder) |
+| `auction_state(listing_id)` (invoker) | uuid | auction with the caller's `my_max` and `server_now`, or null | |
 
 `confirm_trade` records the caller's confirmation and completes the trade when both have confirmed. Repeated taps on accept, decline, withdraw, cancel and confirm return the current trade instead of an error. Every transition adds a system message with `meta: {event: 'trade', trade_id, status}`; a first confirmation adds one with status `confirmed` and the `user_id`.
 
@@ -2969,6 +2993,32 @@ Escrow comes after the MVP, and shipping trades come with it: every shipped trad
 | Store rules | Physical goods are paid outside in-app purchase (Apple guideline 3.1.3(e)), so card payments through Stripe are allowed. |
 | Open questions | Who pays the fees; whether international students without a US taxpayer number can onboard as sellers; how long the processor lets funds be held |
 
+### 7.2 AI connections (design)
+
+Design only; nothing here is built yet. People bring their own AI to Campus Market in two ways, and Campus Market never runs or pays for the AI.
+
+**A. Connect an AI app to your account.** Campus Market publishes a connector, an MCP endpoint at `mcp.campusmarket.trade` (Streamable HTTP), that people add to their own AI app (Claude, ChatGPT or any MCP client). Their AI then acts for them.
+
+- **A thin adapter:** each tool calls an existing database function with the user's own access token, so row-level security, guards, rate limits and daily limits apply unchanged. The endpoint never uses the service role and stores nothing.
+- **Sign-in:** OAuth 2.1 with PKCE and dynamic client registration through Supabase Auth's OAuth 2.1 server, which follows the MCP authorization spec (public beta since November 2025). The consent screen at campusmarket.trade/connect names the AI app and what it may do. Access tokens are short-lived and refresh tokens rotate.
+- **Scopes:** `listings:read`, `listings:write`, `bids`, `trades`, and `ads` for advertisers. Chats are not available to AI connections in the first version.
+- **Tools:** search and read listings; post, edit and close the user's listings (photos through upload URLs); bid and list the user's bids; propose trades and list the user's trades; for advertisers, read ad reports and draft ads.
+
+| Risk | Protection |
+| --- | --- |
+| The AI commits the user to something they did not want | A bid, accepting a trade, publishing an ad or spending ad budget waits for the user to approve a push in the app, unless it is under a limit the user set for that connection (for example bids up to $50) |
+| A lost or leaked connection | Settings lists each connected app with its scopes and last use; disconnecting revokes its tokens at once. Every action is logged in `private.agent_actions` (connection, tool, object, time) and shown to the user |
+| Spam through automation | Rate limits per connection below the app's; the same daily listing limits; no account creation, admin tools or chat messages through a connection |
+| Prohibited items or location data in photos | Listings from a connection carry `source = 'agent'` and pass the same content checks; photos are re-encoded on the server, which removes the location data the app removes on the phone |
+| Instructions hidden in other people's listings | Other users' text goes back in fields marked as untrusted user content; no email addresses or private fields are returned |
+
+**B. Bring your own AI key.** People paste an API key from their AI provider into Settings, and the app uses that AI for features such as comparing a listing's price with similar items on other sites, or drafting a listing from photos.
+
+- The key stays on the phone in SecureStore and goes only to the provider; Campus Market's servers never see it. The provider's terms and charges apply to the user.
+- The app sends the provider only what the feature needs, such as an item's title, category and condition, never the user's identity.
+
+**Open questions:** whether buyers see a label on listings an AI posted; the default bid limit per connection; which providers B supports first.
+
 ## Appendix A: Decision log
 
 | ID | Decision | Alternatives rejected | Status |
@@ -3022,6 +3072,7 @@ Escrow comes after the MVP, and shipping trades come with it: every shipped trad
 | DSC-1 to DSC-6, DSC-10 | 4.8 | listings, zip_codes, favorites | `feed`, `search_listings`, `get_listing` | Home, Search |
 | DSC-11 to DSC-13 | 4.8, 1.7.5 | listings, app_config.categories | `feed` (`mode`, `category`, `subcategory`) | Home, Categories, Category results |
 | CHT-1 to CHT-8 | 4.9 | chats, messages, chat_reads | chat functions, `leave_chat`, `media-purge` | Chats, Chat room |
+| LST-16 | 4.10.6 | auctions, bids, penalties | `create_auction`, `place_bid`, `offer_to_runner_up`, `auction_state`, `auctions-advance` | Sell an item, Listing page, Bid sheet |
 | TRD-1 to TRD-3 | 4.10.1 | trades, trade_items, items | `propose_trade`, `accept_trade`, `decline_trade`, `withdraw_trade` | Proposal sheet, Trade card |
 | TRD-4 | 4.10.2, 4.10.4 | trade_confirmations | `confirm_trade` | Trade details |
 | TRD-5, DSP-2 | Part 7 | Part 7 | Part 7 | Part 7 |

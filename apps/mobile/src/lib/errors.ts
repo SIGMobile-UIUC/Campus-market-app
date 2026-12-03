@@ -19,6 +19,10 @@ const MESSAGES: Record<string, string> = {
   SELF_ACTION: "This is your own listing.",
   BLOCKED: "You can't message this person.",
   RATE_LIMITED: "You're sending messages too fast. Wait a few seconds.",
+  AUCTION_LIVE: "Bidding is still open on this item.",
+  AUCTION_HAS_BIDS: "This auction has bids, so it can't end early.",
+  AUCTION_ENDED: "This auction has ended.",
+  BID_TOO_LOW: "Someone bid more. Enter a higher maximum.",
 };
 
 // overrides give a code a message for one screen, such as INVALID_STATE on a closed chat.

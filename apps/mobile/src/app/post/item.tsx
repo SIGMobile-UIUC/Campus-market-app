@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { Text, View } from "react-native";
 
 import { CategoryField, type CategoryValue } from "@/features/sell/CategoryField";
 import {
@@ -14,10 +15,13 @@ import {
 import { PhotoPicker } from "@/features/sell/PhotoPicker";
 import { NO_TRADE_OPTIONS, TradeOptions, tradeFields } from "@/features/sell/TradeOptions";
 import { parsePrice } from "@/lib/format";
+import { Chip } from "@/ui/Chip";
 import { Field } from "@/ui/Field";
 import { Screen } from "@/ui/Screen";
 import { useTheme } from "@/ui/theme";
 import { Toggle } from "@/ui/Toggle";
+
+const DURATIONS = [1, 3, 5, 7];
 
 // One item, or Give it away with the price fixed at Free (spec 3.3: photos, details, price, trade
 // options, preview and post).
@@ -34,24 +38,53 @@ export default function PostItem() {
   const [description, setDescription] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [trade, setTrade] = useState(NO_TRADE_OPTIONS);
+  const [auction, setAuction] = useState(false);
+  const [days, setDays] = useState(3);
+  const [buyNow, setBuyNow] = useState("");
+  const [suddenDeath, setSuddenDeath] = useState(false);
+  const [seconds, setSeconds] = useState("15");
   const [checked, setChecked] = useState(false);
   const { post, status, error } = usePost();
 
   const cents = giveaway ? 0 : parsePrice(price);
   const code = courseCode.trim().toUpperCase();
+  const buyNowCents = buyNow.trim() ? parsePrice(buyNow) : null;
+  const secs = Number(seconds);
   const problems: Record<string, string | false> = {
     photos: photos.length === 0 && "Add at least one photo.",
     title: title.trim().length < 3 && "Use at least 3 characters.",
     category: !category && "Choose a category.",
     condition: !condition && "Choose a condition.",
-    price: cents === null && "Enter a price like 40 or 12.50.",
+    price:
+      (cents === null && "Enter a price like 40 or 12.50.") ||
+      (auction && cents !== null && cents < 100 && "Auctions start at $1 or more."),
+    buy_now_cents:
+      auction &&
+      !!buyNow.trim() &&
+      (buyNowCents === null || buyNowCents <= (cents ?? 0)) &&
+      "Buy it now must be above the starting price.",
+    sudden_death_seconds:
+      auction &&
+      suddenDeath &&
+      !(Number.isInteger(secs) && secs >= 10 && secs <= 3600) &&
+      "Use 10 to 3600 seconds.",
     course_code: !!code && !COURSE_CODE.test(code) && "Use a course code like CS 124.",
   };
   // Client checks after the first Post tap; server errors for the field otherwise.
   const show = (field: string) =>
     (checked && problems[field]) ||
     (error?.field === field || (field === "title" && error?.field === "items.name") ? error.text : null);
-  const shownFields = ["photos", "title", "category", "condition", "price", "course_code", "description"];
+  const shownFields = [
+    "photos",
+    "title",
+    "category",
+    "condition",
+    "price",
+    "course_code",
+    "description",
+    "buy_now_cents",
+    "sudden_death_seconds",
+  ];
 
   const submit = () => {
     setChecked(true);
@@ -66,7 +99,16 @@ export default function PostItem() {
         course_code: code || null,
         ...tradeFields(trade, live),
       },
-      items: [{ name: title.trim(), priceCents: cents, negotiable, condition, photos }],
+      items: [
+        { name: title.trim(), priceCents: cents, negotiable: negotiable && !auction, condition, photos },
+      ],
+      auction: auction
+        ? {
+            duration_days: days,
+            buy_now_cents: buyNowCents,
+            sudden_death_seconds: suddenDeath ? secs : null,
+          }
+        : undefined,
     });
   };
 
@@ -121,15 +163,63 @@ export default function PostItem() {
 
         {giveaway ? null : (
           <Section title="Price">
+            <Toggle
+              label="Sell by auction"
+              detail="Buyers bid, and the highest bid wins when time runs out."
+              value={auction}
+              onChange={setAuction}
+            />
             <Field
-              label="Price"
+              label={auction ? "Starting price" : "Price"}
               value={price}
               onChangeText={setPrice}
-              placeholder="$0 for free"
+              placeholder={auction ? "$1 or more" : "$0 for free"}
               keyboardType="decimal-pad"
               error={show("price") || null}
             />
-            <Toggle label="Open to offers" value={negotiable} onChange={setNegotiable} />
+            {auction ? (
+              <>
+                <View className="gap-2">
+                  <Text className="text-[15px] font-bold text-ink">Ends in</Text>
+                  <View className="flex-row gap-2">
+                    {DURATIONS.map((d) => (
+                      <Chip
+                        key={d}
+                        label={`${d} ${d === 1 ? "day" : "days"}`}
+                        selected={days === d}
+                        onPress={() => setDays(d)}
+                      />
+                    ))}
+                  </View>
+                </View>
+                <Field
+                  label="Buy it now (optional)"
+                  value={buyNow}
+                  onChangeText={setBuyNow}
+                  placeholder="e.g. 80"
+                  hint="Whoever bids this much first wins at once. Only until the first bid."
+                  keyboardType="decimal-pad"
+                  error={show("buy_now_cents") || null}
+                />
+                <Toggle
+                  label="Sudden death"
+                  detail="A late bid keeps it open until nobody bids for this long."
+                  value={suddenDeath}
+                  onChange={setSuddenDeath}
+                />
+                {suddenDeath ? (
+                  <Field
+                    label="Seconds without a bid"
+                    value={seconds}
+                    onChangeText={setSeconds}
+                    keyboardType="number-pad"
+                    error={show("sudden_death_seconds") || null}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <Toggle label="Open to offers" value={negotiable} onChange={setNegotiable} />
+            )}
           </Section>
         )}
 

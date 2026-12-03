@@ -15,6 +15,7 @@ export type FeedRow = {
   zone: string | null;
   area_label: string;
   bumped_at: string;
+  auction_ends_at?: string | null; // live auctions, added by useListings
 };
 
 export function toCard(row: FeedRow): ListingCardData {
@@ -26,6 +27,7 @@ export function toCard(row: FeedRow): ListingCardData {
     areaLabel: row.zone ? `${row.area_label} · ${row.zone}` : row.area_label,
     campusOnly: row.campus_only,
     bumpedAt: row.bumped_at,
+    auctionEndsAt: row.auction_ends_at ?? null,
     image: row.thumb_path ? { path: row.thumb_path, blurhash: row.blurhash } : null,
   };
 }

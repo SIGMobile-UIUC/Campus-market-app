@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { Pressable, Text, View } from "react-native";
 
-import { formatAgo, formatPrice } from "@/lib/format";
+import { formatAgo, formatPrice, formatTimeLeft } from "@/lib/format";
 
 import { Photo } from "./Photo";
 
@@ -13,6 +13,7 @@ export type ListingCardData = {
   areaLabel: string;
   campusOnly: boolean;
   bumpedAt?: string;
+  auctionEndsAt?: string | null; // a live auction shows its bid and time left
   // A stored photo by path, or a local file before upload (the sell preview).
   image: { path: string; blurhash?: string | null } | { uri: string } | null;
 };
@@ -20,6 +21,9 @@ export type ListingCardData = {
 function priceLine(card: ListingCardData) {
   if (card.kind === "wanted") return `Budget ${formatPrice(card.priceCents)}`;
   if (card.kind === "bundle") return `From ${formatPrice(card.priceCents)} · ${card.itemCount} items`;
+  if (card.auctionEndsAt) {
+    return `Bid ${formatPrice(card.priceCents)} · ${formatTimeLeft(new Date(card.auctionEndsAt).getTime() - Date.now())}`;
+  }
   return formatPrice(card.priceCents);
 }
 

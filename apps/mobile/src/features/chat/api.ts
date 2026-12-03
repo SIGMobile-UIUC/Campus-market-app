@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 
 import { track } from "@/lib/analytics";
 import { errorMessage } from "@/lib/errors";
+import { formatPrice } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 
 // Chat calls and shapes (spec 4.9, 6.5).
@@ -22,6 +23,7 @@ export type Message = {
     hidden?: boolean;
     // Coin flips (CHT-9): the flip, and once flipped the call and the result.
     flip_id?: string;
+    cents?: number; // auction_won
     call?: CoinSide;
     result?: CoinSide;
   } | null;
@@ -195,6 +197,12 @@ export function systemText(meta: Message["meta"], myId: string, partnerName: str
       return `${who} called ${sideLabel(meta.call)}. It's ${sideLabel(meta.result)}!`;
     if (meta.status === "cancelled") return `${who} cancelled the coin flip`;
     return `${who} proposed a coin flip`;
+  }
+  if (meta?.event === "auction_won") {
+    const price = formatPrice(meta.cents ?? 0);
+    return meta.user_id === myId
+      ? `You won the auction at ${price}. Propose a meetup within 48 hours.`
+      : `${partnerName} won the auction at ${price}.`;
   }
   if (meta?.status === "confirmed") return `${who} marked the trade completed`;
   return TRADE_TEXT[meta?.status ?? ""] ?? "Update";

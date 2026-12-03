@@ -13,6 +13,8 @@ export type Draft = {
   kind: "item" | "bundle" | "wanted";
   fields: Record<string, unknown>; // title, description, category, subcategory, trade fields, budget_cents
   items: DraftItem[];
+  // A single item sold by auction (LST-16).
+  auction?: { duration_days: number; buy_now_cents: number | null; sudden_death_seconds: number | null };
 };
 
 // Compresses and uploads every photo, then creates the listing in one call. Uploaded photos are kept in
@@ -40,7 +42,8 @@ export async function postListing(
   }
   onProgress(queue.length, queue.length);
 
-  const { data, error } = await supabase.rpc("create_listing", {
+  const { data, error } = await supabase.rpc(draft.auction ? "create_auction" : "create_listing", {
+    ...(draft.auction ? { p_auction: draft.auction } : {}),
     p_request_id: requestId,
     p_listing: {
       kind: draft.kind,

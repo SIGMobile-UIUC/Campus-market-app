@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, type Ref } from "react";
-import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
+import { Keyboard, Platform, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // KeyboardAvoidingView measures its own layout, which is wrong on Android when an autofocused field opens
@@ -36,7 +36,7 @@ export function Screen({
   footer?: ReactNode;
   underHeader?: boolean;
   // For screens that scroll to a field, such as a send button pointing at a missing step.
-  scrollRef?: Ref<ScrollView>;
+  scrollRef?: Ref<ScrollViewInstance>;
 }) {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();

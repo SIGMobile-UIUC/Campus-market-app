@@ -73,7 +73,7 @@ export default function Wallet() {
           ListEmptyComponent={
             <Text className="py-8 text-center text-muted">Complete trades and check in to earn points.</Text>
           }
-          ListFooterComponent={more ? <ActivityIndicator className="py-4" /> : null}
+          ListFooterComponent={more ? <ActivityIndicator className="py-4" /> : undefined}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
           renderItem={({ item }) => (
             <View className="flex-row items-center border-b border-line py-3">

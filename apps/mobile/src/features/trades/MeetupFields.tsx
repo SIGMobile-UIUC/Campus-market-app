@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
+import { ScrollView, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
 
 import { supabase } from "@/lib/supabase";
 import { Chip } from "@/ui/Chip";
@@ -71,7 +71,7 @@ export const MEETUP_STEPS: Record<MeetupStep, [button: string, hint: string]> = 
 
 // A send button that names the first missing step; pressed, it scrolls to that step and says what to do.
 export function useMissingGuide<K extends string>() {
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef<Partial<Record<K, number>>>({});
   const [shown, setShown] = useState<K | null>(null);
   return {

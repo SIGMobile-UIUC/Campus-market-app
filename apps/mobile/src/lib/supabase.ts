@@ -29,7 +29,7 @@ export const supabase = createClient(url, key, {
 });
 
 // Refresh tokens only while the app is in the foreground, including right after launch.
-const followAppState = (state: string) =>
+const followAppState = (state: string | null | undefined) =>
   state === "active" ? supabase.auth.startAutoRefresh() : supabase.auth.stopAutoRefresh();
 followAppState(AppState.currentState);
 AppState.addEventListener("change", followAppState);

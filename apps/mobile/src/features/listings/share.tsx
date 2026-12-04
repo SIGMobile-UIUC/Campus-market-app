@@ -44,7 +44,7 @@ export function QrSheet({
     qr.current?.toDataURL((base64) => {
       if (!listing) return;
       const file = new File(Paths.cache, `campus-market-${listing.share_code}.png`);
-      file.write(base64, { encoding: "base64" });
+      file.writeSync(base64, { encoding: "base64" });
       track("share", { listing_id: listing.id, method: "qr_image" });
       void Sharing.shareAsync(file.uri, { mimeType: "image/png" });
     });

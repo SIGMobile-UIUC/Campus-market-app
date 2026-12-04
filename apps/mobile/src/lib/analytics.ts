@@ -37,7 +37,7 @@ let sending = false;
 
 function save() {
   try {
-    file.write(JSON.stringify(queue));
+    file.writeSync(JSON.stringify(queue));
   } catch {
     // A lost queue only loses analytics.
   }

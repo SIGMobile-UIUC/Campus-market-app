@@ -83,7 +83,7 @@ export default function MyTrades() {
           ListEmptyComponent={
             <Text className="px-5 pt-8 text-center text-base text-muted">No {group} trades.</Text>
           }
-          ListFooterComponent={more ? <ActivityIndicator className="py-4" /> : null}
+          ListFooterComponent={more ? <ActivityIndicator className="py-4" /> : undefined}
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"

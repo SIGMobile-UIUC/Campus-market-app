@@ -18,7 +18,7 @@ const ICONS: Record<string, { Icon: LucideIcon; label: string }> = {
 };
 
 // Four tabs with a raised Sell button in the middle; Sell opens a sheet instead of a tab (spec 3.2).
-export function TabBar({ state, navigation }: TabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { unread } = useChats();
@@ -35,8 +35,8 @@ export function TabBar({ state, navigation }: TabBarProps) {
         accessibilityLabel={badge ? `${label}, ${unread} unread` : label}
         accessibilityState={{ selected: focused }}
         onPress={() => {
-          const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+          const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
         }}
         className="min-w-14 items-center gap-0.5"
       >

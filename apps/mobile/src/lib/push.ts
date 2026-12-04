@@ -36,6 +36,7 @@ export async function enablePush(ask: boolean): Promise<void> {
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
         name: "Messages and trades",
+        // eslint-disable-next-line import/namespace -- exported (tsc sees it); eslint-plugin-import misses it in expo-notifications 58
         importance: Notifications.AndroidImportance.HIGH,
       });
     }

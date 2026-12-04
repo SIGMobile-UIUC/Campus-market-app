@@ -1,0 +1,5 @@
+# Env files hold secrets (tokens, keys) and must never be committed.
+# The per-app .gitignore files only catch names ending in .local, which misses
+# names like apps/mobile/.env.expo.local.swift, so catch every .env* here.
+.env*
+!.env.example
